@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SIMITNU Layar Dosen, Kode QR Absen</title>
+<style>:root{--g:#0F766E;--bg:#F4F8F7;--tx:#10231F;--mu:#4A5F5B;--line:#D5E3E0}@media(prefers-color-scheme:dark){:root{--g:#5EEAD4;--bg:#0E1B19;--tx:#E8F4F2;--mu:#A8C0BC;--line:#264240}}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,Arial,sans-serif;background:var(--bg);color:var(--tx);display:flex;justify-content:center;padding:24px}
+main{width:100%;max-width:460px;text-align:center}h1{font-size:20px;margin:0 0 4px}p{margin:4px 0;color:var(--mu);font-size:14px;line-height:21px}
+select,button{width:100%;min-height:48px;margin-top:12px;border-radius:12px;font:inherit;font-size:15px}select{border:1px solid var(--line);background:var(--bg);color:var(--tx);padding:0 12px}
+button{border:0;background:var(--g);color:#fff;font-weight:700;cursor:pointer}@media(prefers-color-scheme:dark){button{color:#06201C}#notif{color:#06201C!important}}@keyframes baru{from{background:var(--g);color:#fff}to{background:transparent}}.baru{animation:baru 3s ease-out;border-radius:8px}
+#box{margin-top:20px;padding:20px;border:1px solid var(--line);border-radius:16px}#timer{font-size:34px;font-weight:800;color:var(--g);font-variant-numeric:tabular-nums}
+.chip{display:inline-block;padding:4px 12px;border-radius:99px;background:#FFE9A8;color:#3D2A00;font-size:12px;font-weight:700}</style></head><body><main>
+<span class="chip">Contoh untuk uji coba</span><h1>Layar Dosen: Kode QR Absen</h1><p>Tampilkan layar ini di laptop atau HP lain, lalu scan dengan menu Scan Absen di SIMITNU Mobile.</p>
+<label style="display:block;margin-top:14px;font-size:13px;color:var(--mu);text-align:left">Mata kuliah<select id="mk"></select></label>
+<button id="mulai" type="button">Mulai Kelas Sekarang (uji coba)</button>
+<div id="box" aria-live="polite"><p id="info">Belum ada kelas yang berlangsung.</p></div>
+<div id="notif" role="status" aria-live="assertive" style="display:none;margin-top:16px;padding:14px 16px;border-radius:14px;background:var(--g);color:#fff;text-align:left;font-size:15px;line-height:22px"></div>
+<div id="rekap" aria-live="polite" style="margin-top:16px;padding:16px;border:1px solid var(--line);border-radius:16px;text-align:left"></div></main>
+<script>
+var JD=[['Senin',[['18.30','19.30','Pengantar Sains dan Teknologi','Lab Desain Produk','2','Dewi Aminah, M.Kom.','ST111-25'],['19.30','20.30','Fisika Dasar','Lab. Fisika Dasar','2','Dian Arif Rachman, M.Si.','ST112-25'],['20.30','21.00','Praktikum Fisika Dasar','Lab. Fisika Dasar','1','Dian Arif Rachman, M.Si.','ST113-25']]],['Selasa',[['18.30','19.30','Dasar Pemrograman','Lab. Data Sains dan Tata Kelola IT','2','Nur Hayati, S.Kom., M.Kom.','TF101-25'],['19.30','21.00','Pengantar Desain User Experience','Lab Desain Produk','3','Husni Hidayat, S.Kom, M.Kom.','TF103-25']]],['Rabu',[['18.30','20.00','Kalkulus','B3.1','3','Andika Nugraha Firmansyah, S.Pd','TF102-25'],['20.00','21.00','B. Inggris','A3.1','2','Muhammad Ivan Fauzi, S.Pd., M.Li.','IS111-25']]],['Kamis',[['18.30','19.30','Pancasila','B3.1','2','Muhammad Nuskan Abdi, S.E., M.M.','NS112-25']]],['Jumat',[['18.30','19.30','Ke-NU-an','B3.1','2','Labib Maimun, M.Pd.','IS113-25']]]];
+function qrMake(txt){var d=[],i,j,k,t;for(i=0;i<txt.length;i++){t=txt.charCodeAt(i);if(t<128)d.push(t);else{var u=unescape(encodeURIComponent(txt.charAt(i)));for(j=0;j<u.length;j++)d.push(u.charCodeAt(j))}}
+var T=[[13,13,1],[22,22,1],[34,18,2],[48,26,2]],v=0;while(v<4&&(T[v][0]*8<4+8+d.length*8))v++;if(v>=4)return null;
+var dc=T[v][0],ec=T[v][1],nb=T[v][2],sz=21+4*v,bits=[];function put(x,n){for(var q=n-1;q>=0;q--)bits.push((x>>>q)&1)}
+put(4,4);put(d.length,8);d.forEach(function(x){put(x,8)});for(i=0;i<4&&bits.length<dc*8;i++)bits.push(0);while(bits.length%8)bits.push(0);
+for(t=0xEC;bits.length<dc*8;t^=0xEC^0x11)put(t,8);
+var cw=[];for(i=0;i<bits.length;i+=8){var by=0;for(j=0;j<8;j++)by=(by<<1)|bits[i+j];cw.push(by)}
+var EX=[],LG=[];t=1;for(i=0;i<255;i++){EX[i]=t;LG[t]=i;t<<=1;if(t&256)t^=0x11D}
+function mul(x,y){return x&&y?EX[(LG[x]+LG[y])%255]:0}
+var g=[1];for(i=0;i<ec;i++){var ng=[];for(j=0;j<=g.length;j++)ng[j]=(j<g.length?g[j]:0)^(j>0?mul(g[j-1],EX[i]):0);g=ng}
+var bl=dc/nb,blocks=[],ecs=[];for(i=0;i<nb;i++){var dd=cw.slice(i*bl,(i+1)*bl),r=[];for(j=0;j<ec;j++)r.push(0);dd.forEach(function(x){var f=x^r[0];r.shift();r.push(0);for(var q=0;q<ec;q++)r[q]^=mul(g[q+1],f)});blocks.push(dd);ecs.push(r)}
+var fin=[];for(i=0;i<bl;i++)for(j=0;j<nb;j++)fin.push(blocks[j][i]);for(i=0;i<ec;i++)for(j=0;j<nb;j++)fin.push(ecs[j][i]);
+var M=[],F=[];for(i=0;i<sz;i++){M.push([]);F.push([]);for(j=0;j<sz;j++){M[i].push(false);F[i].push(false)}}
+function sf(x,y,dk){if(x>=0&&y>=0&&x<sz&&y<sz){M[y][x]=dk;F[y][x]=true}}
+for(i=0;i<sz;i++){sf(6,i,i%2==0);sf(i,6,i%2==0)}
+[[3,3],[sz-4,3],[3,sz-4]].forEach(function(c){for(var dy=-4;dy<=4;dy++)for(var dx=-4;dx<=4;dx++){var ds=Math.max(Math.abs(dx),Math.abs(dy));sf(c[0]+dx,c[1]+dy,ds!=2&&ds!=4)}});
+if(v>0)for(var ay=-2;ay<=2;ay++)for(var ax=-2;ax<=2;ax++)sf(sz-7+ax,sz-7+ay,Math.max(Math.abs(ax),Math.abs(ay))!=1);
+function fmt(m){var dt=(3<<3)|m,rm=dt,q;for(q=0;q<10;q++)rm=(rm<<1)^((rm>>>9)*0x537);var bt=((dt<<10)|rm)^0x5412;function b(n){return((bt>>>n)&1)==1}
+for(q=0;q<=5;q++)sf(8,q,b(q));sf(8,7,b(6));sf(8,8,b(7));sf(7,8,b(8));for(q=9;q<15;q++)sf(14-q,8,b(q));
+for(q=0;q<8;q++)sf(sz-1-q,8,b(q));for(q=8;q<15;q++)sf(8,sz-15+q,b(q));sf(8,sz-8,true)}
+fmt(0);
+var n=0;for(var rt=sz-1;rt>=1;rt-=2){if(rt==6)rt=5;for(var vt=0;vt<sz;vt++)for(j=0;j<2;j++){var x=rt-j,up=((rt+1)&2)==0,y=up?sz-1-vt:vt;if(!F[y][x]&&n<fin.length*8){M[y][x]=((fin[n>>>3]>>>(7-(n&7)))&1)==1;n++}}}
+function mk(m,x,y){switch(m){case 0:return(x+y)%2==0;case 1:return y%2==0;case 2:return x%3==0;case 3:return(x+y)%3==0;case 4:return(Math.floor(x/3)+Math.floor(y/2))%2==0;case 5:return x*y%2+x*y%3==0;case 6:return(x*y%2+x*y%3)%2==0;default:return((x+y)%2+x*y%3)%2==0}}
+function ap(m){for(var y=0;y<sz;y++)for(var x=0;x<sz;x++)if(!F[y][x]&&mk(m,x,y))M[y][x]=!M[y][x]}
+function pen(){var p=0,y,x,run,c,dk=0;
+for(var pass=0;pass<2;pass++)for(y=0;y<sz;y++){run=1;var ln='';for(x=0;x<sz;x++){c=pass?M[x][y]:M[y][x];ln+=c?'1':'0';if(c)dk++;if(x>0){var pc=pass?M[x-1][y]:M[y][x-1];if(c==pc){run++;if(run==5)p+=3;else if(run>5)p++}else run=1}}
+var pm=ln.match(/10111010000|00001011101/g);if(pm)p+=40*pm.length}
+for(y=0;y<sz-1;y++)for(x=0;x<sz-1;x++)if(M[y][x]==M[y][x+1]&&M[y][x]==M[y+1][x]&&M[y][x]==M[y+1][x+1])p+=3;
+dk/=2;p+=Math.floor(Math.abs(dk*20-sz*sz*10)/(sz*sz))*10;return p}
+var best=0,bp=1e9;for(i=0;i<8;i++){ap(i);fmt(i);var pp=pen();if(pp<bp){bp=pp;best=i}ap(i)}
+ap(best);fmt(best);return M}
+function qrSvg(t,px){var M=qrMake(t);if(!M)return '';var n=M.length,q=4,o='';for(var y=0;y<n;y++)for(var x=0;x<n;x++)if(M[y][x])o+='<rect x="'+(x+q)+'" y="'+(y+q)+'" width="1.02" height="1.02"/>';return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+(n+2*q)+' '+(n+2*q)+'" width="'+px+'" height="'+px+'" role="img" aria-label="Kode QR absen dosen" shape-rendering="crispEdges" style="display:block;max-width:100%;height:auto;background:#fff;border-radius:12px"><rect width="100%" height="100%" fill="#fff"/><g fill="#000">'+o+'</g></svg>'}
+
+function wib(){return new Date(Date.now()+7*36e5)}
+function p2(v){return ('0'+v).slice(-2)}
+function jamStr(t){return p2(t.getUTCHours())+'.'+p2(t.getUTCMinutes())+'.'+p2(t.getUTCSeconds())}
+
+/* ===== SIMITNU SYNC (modul sama di Mobile & Layar Dosen) =====
+   SYNC_URL kosong  : sinkron otomatis antar tab/jendela di browser & alamat situs yang sama (uji coba).
+   SYNC_URL diisi   : sinkron lintas perangkat lewat server (lihat protokol di penjelasan). */
+var SYNC=(function(){
+var K='simitnu_absen_v1',SYNC_URL='',ls=[],ch=null;
+try{ch=new BroadcastChannel('simitnu-absen')}catch(e){}
+function baca(){try{var d=JSON.parse(localStorage.getItem(K));if(d&&d.hadir)return d}catch(e){}return{sesi:null,hadir:{}}}
+function tulis(d){try{localStorage.setItem(K,JSON.stringify(d))}catch(e){}if(ch)try{ch.postMessage(1)}catch(e){}}
+function ubah(){var d=baca();ls.forEach(function(f){try{f(d)}catch(e){}})}
+function kirimServer(b){if(!SYNC_URL)return;try{fetch(SYNC_URL,{method:'POST',body:JSON.stringify(b)}).catch(function(){})}catch(e){}}
+function tarik(){if(!SYNC_URL)return;try{fetch(SYNC_URL+(SYNC_URL.indexOf('?')<0?'?':'&')+'aksi=baca&t='+Date.now()).then(function(r){return r.json()}).then(function(r){var d=baca(),c=false,k,n;
+if(r.sesi&&JSON.stringify(r.sesi)!==JSON.stringify(d.sesi)){d.sesi=r.sesi;c=true}
+for(k in (r.hadir||{}))for(n in r.hadir[k]){d.hadir[k]=d.hadir[k]||{};if(!d.hadir[k][n]){d.hadir[k][n]=r.hadir[k][n];c=true}}
+if(c){tulis(d);ubah()}}).catch(function(){})}catch(e){}}
+window.addEventListener('storage',function(e){if(e.key===K)ubah()});
+if(ch)ch.onmessage=ubah;
+if(SYNC_URL)setInterval(tarik,1500);
+return{
+mode:function(){return SYNC_URL?'server':'lokal'},
+baca:baca,
+pantau:function(f){ls.push(f)},
+bukaSesi:function(s){var d=baca(),o=d.sesi;if(o&&o.kode===s.kode&&o.iso===s.iso&&o.jam===s.jam)return;d.sesi=s;tulis(d);kirimServer({aksi:'sesi',kode:s.kode,iso:s.iso,jam:s.jam});ubah()},
+kirim:function(kode,iso,nim,nama,jam){var d=baca(),k=kode+'|'+iso;d.hadir[k]=d.hadir[k]||{};if(d.hadir[k][nim])return;d.hadir[k][nim]={nama:nama,jam:jam};tulis(d);kirimServer({aksi:'hadir',kode:kode,iso:iso,nim:nim,nama:nama,jam:jam});ubah()}
+}})();
+var S=null,sel=document.getElementById('mk');
+JD.forEach(function(d){d[1].forEach(function(m){var o=document.createElement('option');o.value=m[6];o.textContent=m[2]+' ('+m[6]+')';sel.appendChild(o)})});
+function buka(kode,jam,note){var t=wib();S={kode:kode,jam:jam,iso:t.toISOString().slice(0,10),mulai:Date.now()-(function(){var n=t.getUTCHours()*3600+t.getUTCMinutes()*60+t.getUTCSeconds(),a=jam.split('.');return n-(a[0]*3600+a[1]*60+ +a[2])})()*1000,note:note};S.qr='SIMITNU-ABSEN|'+kode+'|'+S.iso+'|'+jam;SYNC.bukaSesi({kode:kode,iso:S.iso,jam:jam});tampil();rekap(SYNC.baca())}
+function tampil(){var b=document.getElementById('box');if(!S)return;var sisa=Math.floor((S.mulai+900000-Date.now())/1000),nm='';JD.forEach(function(d){d[1].forEach(function(m){if(m[6]===S.kode)nm=m[2]})});
+if(sisa<=0){b.innerHTML='<p style="font-weight:700;font-size:16px">Absen ditutup</p><p>'+nm+': batas 15 menit sudah lewat.</p>';return}
+b.innerHTML='<p><b>'+nm+'</b></p><p>'+S.note+'</p><div style="display:flex;justify-content:center;margin:12px 0">'+qrSvg(S.qr,280)+'</div><div id="timer">'+p2(Math.floor(sisa/60))+':'+p2(sisa%60)+'</div><p>Sisa waktu absen (15 menit sejak dibuka pukul '+S.jam.slice(0,5)+' WIB)</p>'}
+function auto(){if(S)return;var t=wib(),H=['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'],now=t.getUTCHours()*60+t.getUTCMinutes();
+JD.forEach(function(d){if(d[0]!==H[t.getUTCDay()])return;d[1].forEach(function(m){var a=m[0].split('.'),st=a[0]*60+ +a[1];if(!S&&now>=st&&now<st+15){sel.value=m[6];buka(m[6],m[0]+'.00','Kelas sudah dimulai pukul '+m[0]+', kode QR muncul otomatis.')}})})}
+document.getElementById('mulai').onclick=function(){buka(sel.value,jamStr(wib()),'Dibuka manual untuk uji coba.')};
+
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+var seen=null,nt=null;
+function bunyi(){try{var A=window.AudioContext||window.webkitAudioContext,c=new A(),o=c.createOscillator(),g=c.createGain();o.connect(g);g.connect(c.destination);o.frequency.value=880;g.gain.value=.15;o.start();o.stop(c.currentTime+.18)}catch(e){}}
+function kabar(a){var n=document.getElementById('notif');n.style.display='block';n.innerHTML='<b>✓ '+esc(a.nama)+'</b> (NIM '+esc(a.nim)+') baru saja hadir pukul '+esc(a.jam.slice(0,8).replace(/\./g,':'));bunyi();clearTimeout(nt);nt=setTimeout(function(){n.style.display='none'},6000)}
+function rekap(d){var e=document.getElementById('rekap');if(!e)return;var md=SYNC.mode()==='server'?'server (lintas perangkat)':'lokal (tab/browser yang sama)';
+if(!S){e.innerHTML='<p style="margin:0"><b>Kehadiran mahasiswa</b></p><p>Mulai kelas dulu, mahasiswa yang scan akan muncul di sini otomatis.</p><p style="font-size:12px">Sinkron: '+md+'</p>';return}
+var h=d.hadir[S.kode+'|'+S.iso]||{},ar=[],n;for(n in h)ar.push({nim:n,nama:h[n].nama,jam:h[n].jam});ar.sort(function(a,b){return a.jam<b.jam?-1:a.jam>b.jam?1:0});
+var kk=S.kode+'|'+S.iso,baru={};if(!seen||seen.k!==kk){seen={k:kk,n:{}};ar.forEach(function(a){seen.n[a.nim]=1})}else ar.forEach(function(a){if(!seen.n[a.nim]){seen.n[a.nim]=1;baru[a.nim]=1;kabar(a)}});
+var o='<p style="margin:0;display:flex;justify-content:space-between;color:var(--tx)"><b>Kehadiran mahasiswa</b><b style="color:var(--g)">'+ar.length+' hadir</b></p>';
+if(!ar.length)o+='<p>Belum ada yang scan.</p>';
+ar.forEach(function(a,i){o+='<div'+(baru[a.nim]?' class="baru"':'')+' style="display:flex;justify-content:space-between;gap:8px;border-top:1px solid var(--line);margin-top:8px;padding-top:8px;font-size:14px"><span>'+(i+1)+'. '+esc(a.nama)+' <span style="color:var(--mu)">('+esc(a.nim)+')</span></span><span style="font-variant-numeric:tabular-nums;color:var(--g);font-weight:700">'+esc(a.jam.slice(0,8).replace(/\./g,':'))+'</span></div>'});
+o+='<p style="font-size:12px;margin-top:10px">Sinkron: '+md+'</p>';e.innerHTML=o}
+SYNC.pantau(rekap);rekap(SYNC.baca());
+auto();setInterval(function(){tampil();auto()},1000);
+</script></body></html>
