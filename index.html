@@ -1,6 +1,8 @@
 <!doctype html>
 <html lang="id">
 <head>
+<!-- ===== KONFIGURASI: langsung jalan tanpa isi apa pun (memakai relay ntfy.sh). Untuk keamanan lebih, isi DB_URL dan API_KEY Firebase (lihat README.md). RELAY_ID jangan dibagikan. ===== -->
+<script type="application/json" id="cfg">{"DB_URL":"","API_KEY":"","RELAY_ID":"p50be9ade82"}</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
@@ -125,38 +127,86 @@ a:focus-visible,button:focus-visible{outline:3px solid #FFD166;outline-offset:2p
  <a href="#lainnya" data-n="lainnya"><span class="ico" data-i="grid"></span>Lainnya</a>
 </nav>
 </div>
-<script type="text/plain" id="tpl-sync">/* ===== SIMITNU SYNC v2: relay publik ntfy.sh, tanpa server sendiri =====
-   Semua perangkat yang membuka halaman ini dengan "ruang" yang sama saling terhubung otomatis. */
+<script type="text/plain" id="tpl-sync">/* ===== SIMITNU SYNC v3: Firebase Realtime Database (REST, tanpa library) =====
+   Dosen: login email+sandi (Firebase Auth). Mahasiswa: login anonim otomatis.
+   Aturan keamanan ada di database.rules.json (dipasang di Firebase Console). */
 var SYNC=(function(){
-var K='simitnu_absen_v2',RUANG_DEFAULT='itsnu-absen-uji',RELAY='https://ntfy.sh/',ls=[],ch=null,es=null,on=false,flushing=false;
-var ruang=(new URLSearchParams(location.search).get('ruang')||RUANG_DEFAULT).toLowerCase().replace(/[^a-z0-9_-]/g,'').slice(0,40)||RUANG_DEFAULT,topik='simitnu-'+ruang;
+var C=window.SIMITNU_CONFIG||{},DB=String(C.DB_URL||'').replace(/\/+$/,''),KEY=String(C.API_KEY||''),REMOTE=!!(DB&&KEY),RELAYID=String(C.RELAY_ID||'').replace(/[^A-Za-z0-9_-]/g,'').slice(0,40),NT=!REMOTE&&!!RELAYID,
+qp=new URLSearchParams(location.search),DOSEN=qp.has('dosen')||qp.get('mode')==='dosen',
+ruang=(qp.get('ruang')||'utama').toLowerCase().replace(/[^a-z0-9_-]/g,'').slice(0,40)||'utama',
+K='simitnu_absen_v3_'+ruang,KA='simitnu_auth_v3_'+(DOSEN?'dosen':'mhs'),BASE='absen/'+ruang+'/',topik='simitnu-'+RELAYID+'-'+ruang,
+ls=[],ch=null,on=false,flushing=false,HS=null,AU={id:'',exp:0,ref:'',uid:'',email:''};
+try{var sa=JSON.parse(localStorage.getItem(KA));if(sa&&sa.ref)AU=sa}catch(e){}
 try{ch=new BroadcastChannel('simitnu-absen-'+ruang)}catch(e){}
 function baca(){try{var d=JSON.parse(localStorage.getItem(K));if(d&&d.hadir)return d}catch(e){}return{sesi:null,hadir:{},pend:[]}}
 function tulis(d){try{localStorage.setItem(K,JSON.stringify(d))}catch(e){}if(ch)try{ch.postMessage(1)}catch(e){}}
 function ubah(){var d=baca();ls.forEach(function(f){try{f(d)}catch(e){}})}
 function setOn(v){if(on!==v){on=v;ubah()}}
+function epoch(iso,jam){return Date.parse(iso+'T'+jam.replace(/\./g,':')+'+07:00')}
+/* ---- gabung data ke penyimpanan lokal ---- */
 function gabung(m){if(!m||typeof m!=='object')return false;var d=baca(),c=false,k;
 if(m.t==='sesi'&&/^[\w-]{3,20}$/.test(m.kode||'')&&/^\d{4}-\d\d-\d\d$/.test(m.iso||'')&&/^\d\d\.\d\d\.\d\d$/.test(m.jam||'')){var o=d.sesi;
 if(!o||(m.iso+'|'+m.jam)>(o.iso+'|'+o.jam)){d.sesi={kode:m.kode,iso:m.iso,jam:m.jam};c=true}}
 else if(m.t==='hadir'&&/^[\w-]{3,20}$/.test(m.kode||'')&&/^\d{4}-\d\d-\d\d$/.test(m.iso||'')&&/^\d{4,20}$/.test(String(m.nim||''))&&/^\d\d\.\d\d\.\d\d$/.test(m.jam||'')){
 k=m.kode+'|'+m.iso;d.hadir[k]=d.hadir[k]||{};if(!d.hadir[k][m.nim]){d.hadir[k][m.nim]={nama:String(m.nama||'').slice(0,60),jam:m.jam};c=true}}
-if(c){tulis(d);ubah()}return c}
-function terima(txt){try{gabung(JSON.parse(txt))}catch(e){}}
-function flush(){var d=baca();if(flushing||!d.pend||!d.pend.length)return;flushing=true;
-fetch(RELAY+topik,{method:'POST',body:JSON.stringify(d.pend[0])}).then(function(r){if(!r.ok)throw 0;var x=baca();x.pend.shift();tulis(x);flushing=false;setOn(true);flush()}).catch(function(){flushing=false;setOn(false);setTimeout(flush,5000)})}
-function kirim(o){var d=baca();d.pend=d.pend||[];d.pend.push(o);tulis(d);flush()}
-function poll(){if(on)return;try{fetch(RELAY+topik+'/json?poll=1&since=12h').then(function(r){if(!r.ok)throw 0;return r.text()}).then(function(t){t.split('\n').forEach(function(l){if(!l)return;try{var j=JSON.parse(l);if(j.event==='message')terima(j.message)}catch(e){}});setOn(true)}).catch(function(){})}catch(e){}}
-function sambung(){if(!window.EventSource)return;try{es=new EventSource(RELAY+topik+'/sse?since=12h');es.onopen=function(){setOn(true)};es.onerror=function(){setOn(false)};es.onmessage=function(e){try{terima(JSON.parse(e.data).message)}catch(x){}}}catch(e){}}
+if(c){tulis(d);ubah();if(m.t==='sesi'&&DOSEN&&REMOTE&&AU.ref)ikutiHadir(d.sesi)}return c}
+/* ---- Firebase Auth lewat REST ---- */
+function jfetch(u,o){return fetch(u,o).then(function(r){return r.text().then(function(t){var j=null;try{j=JSON.parse(t)}catch(e){}
+if(!r.ok){var er=new Error(j&&j.error?(j.error.message||String(j.error)):('HTTP '+r.status));er.status=r.status;throw er}return j})})}
+function idp(ep,b){return jfetch('https://identitytoolkit.googleapis.com/v1/accounts:'+ep+'?key='+encodeURIComponent(KEY),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)})}
+function simpan(j){AU.id=j.idToken||j.id_token;AU.ref=j.refreshToken||j.refresh_token;AU.uid=j.localId||j.user_id;AU.exp=Date.now()+(+(j.expiresIn||j.expires_in||3600))*1000;if(j.email)AU.email=j.email;try{localStorage.setItem(KA,JSON.stringify(AU))}catch(e){}}
+function segarkan(){return jfetch('https://securetoken.googleapis.com/v1/token?key='+encodeURIComponent(KEY),{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'grant_type=refresh_token&refresh_token='+encodeURIComponent(AU.ref)}).then(function(j){simpan(j);return AU.id})}
+function token(){if(AU.id&&Date.now()<AU.exp-60000)return Promise.resolve(AU.id);
+if(AU.ref)return segarkan().catch(function(e){if(e.status===400){AU.ref='';AU.id='';try{localStorage.removeItem(KA)}catch(x){}return token()}throw e});
+if(DOSEN)return Promise.reject(new Error('login'));
+return idp('signUp',{returnSecureToken:true}).then(function(j){simpan(j);return AU.id})}
+function api(m,path,body){return token().then(function(t){var b=typeof body==='function'?body():body;return jfetch(DB+'/'+path+'.json?auth='+encodeURIComponent(t),{method:m,body:b===undefined?undefined:JSON.stringify(b)})})}
+/* ---- aliran data real-time (SSE) ---- */
+function ikuti(path,cb){var h={es:null,stop:false,cache:null};
+function setAt(p,v){var seg=p.split('/').filter(Boolean),o,i;if(!seg.length){h.cache=v;return}if(h.cache===null||typeof h.cache!=='object')h.cache={};o=h.cache;for(i=0;i<seg.length-1;i++){if(o[seg[i]]===null||typeof o[seg[i]]!=='object')o[seg[i]]={};o=o[seg[i]]}if(v===null)delete o[seg[seg.length-1]];else o[seg[seg.length-1]]=v}
+function buka(){if(h.stop)return;token().then(function(t){if(h.stop)return;var es=h.es=new EventSource(DB+'/'+path+'.json?auth='+encodeURIComponent(t)),mati=function(){if(h.es===es){try{es.close()}catch(e){}setOn(false);if(!h.stop)setTimeout(buka,3000)}};
+es.onopen=function(){setOn(true)};
+es.addEventListener('put',function(e){try{var m=JSON.parse(e.data);setAt(m.path,m.data);cb(h.cache)}catch(x){}});
+es.addEventListener('patch',function(e){try{var m=JSON.parse(e.data),k;for(k in (m.data||{}))setAt(m.path+'/'+k,m.data[k]);cb(h.cache)}catch(x){}});
+es.addEventListener('cancel',mati);es.addEventListener('auth_revoked',mati);es.onerror=mati}).catch(function(e){if(e&&e.message==='login')return;setOn(false);if(!h.stop)setTimeout(buka,5000)})}
+h.stop_=function(){h.stop=true;try{h.es&&h.es.close()}catch(e){}};buka();return h}
+function ikutiHadir(s){if(!s)return;var id=s.kode+'_'+s.iso;if(HS&&HS.id===id)return;if(HS)HS.h.stop_();
+HS={id:id,h:ikuti(BASE+'hadir/'+id,function(v){var d=baca(),k=s.kode+'|'+s.iso,o={},n;if(v&&typeof v==='object')for(n in v)if(v[n]&&v[n].jam)o[n]={nama:String(v[n].nama||'').slice(0,60),jam:v[n].jam};d.hadir[k]=o;tulis(d);ubah()})}}
+function mulai(){if(!REMOTE)return;ikuti(BASE+'sesi',function(v){if(v&&v.kode)gabung({t:'sesi',kode:v.kode,iso:v.iso,jam:v.jam})});flush()}
+/* ---- antrean kirim (tahan offline) ---- */
+function ntPost(o){return fetch('https://ntfy.sh/'+topik,{method:'POST',body:JSON.stringify(o)}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status)})}
+function kirimItem(it){if(NT)return ntPost(it.t==='sesi'?{t:'sesi',kode:it.kode,iso:it.iso,jam:it.jam}:{t:'hadir',kode:it.kode,iso:it.iso,nim:it.nim,nama:it.nama,jam:it.jam});return it.t==='sesi'?api('PUT',BASE+'sesi',{id:it.kode+'_'+it.iso,kode:it.kode,iso:it.iso,jam:it.jam,buka:it.buka}):
+api('PUT',BASE+'hadir/'+it.kode+'_'+it.iso+'/'+it.nim,function(){return{nama:it.nama,jam:it.jam,uid:AU.uid,ts:{'.sv':'timestamp'}}})}
+function selesai(){var x=baca();x.pend.shift();tulis(x);flushing=false;setOn(true);flush()}
+function gagal(e){flushing=false;setOn(false);var login=e&&e.message==='login',x=baca();if(!login&&x.pend[0]){x.pend[0].n=(x.pend[0].n||0)+1;if(x.pend[0].n>=12)x.pend.shift();tulis(x)}setTimeout(flush,login?3000:5000)}
+function flush(){var d=baca();if(!(REMOTE||NT)||flushing||!d.pend||!d.pend.length)return;var it=d.pend[0];flushing=true;
+kirimItem(it).then(selesai).catch(function(e){
+if(it.t==='hadir'&&(e.status===401||e.status===403))return api('GET',BASE+'hadir/'+it.kode+'_'+it.iso+'/'+it.nim).then(function(r){if(r&&r.jam)return selesai();throw e});throw e}).catch(gagal)}
+function antre(o){var d=baca();d.pend=d.pend||[];d.pend.push(o);tulis(d);flush()}
+function ntMulai(){var es;function terima(t){try{gabung(JSON.parse(t))}catch(e){}}
+try{es=new EventSource('https://ntfy.sh/'+topik+'/sse?since=12h');es.onopen=function(){setOn(true)};es.onerror=function(){setOn(false)};es.onmessage=function(e){try{terima(JSON.parse(e.data).message)}catch(x){}}}catch(e){}
+function poll(){if(on)return;try{fetch('https://ntfy.sh/'+topik+'/json?poll=1&since=12h').then(function(r){if(!r.ok)throw 0;return r.text()}).then(function(t){t.split('\n').forEach(function(l){if(!l)return;try{var j=JSON.parse(l);if(j.event==='message')terima(j.message)}catch(e){}});setOn(true)}).catch(function(){})}catch(e){}}
+setInterval(poll,15000);setTimeout(poll,2500);flush()}
 window.addEventListener('storage',function(e){if(e.key===K)ubah()});
 if(ch)ch.onmessage=ubah;
-window.addEventListener('online',function(){flush();if(es&&es.readyState===2){es.close();sambung()}});
-sambung();setInterval(poll,15000);setTimeout(poll,2500);flush();
+window.addEventListener('online',flush);
+if(NT)ntMulai();
+if(REMOTE){if(DOSEN){if(AU.ref){mulai();var s0=baca().sesi;if(s0)ikutiHadir(s0)}}else mulai()}
 return{
-baca:baca,ruang:function(){return ruang},status:function(){return on},
-info:function(){return(on?'tersambung':'menyambung…')+' · ruang '+ruang},
+remote:function(){return REMOTE},baca:baca,status:function(){return on},ruang:function(){return ruang},
+email:function(){return AU.email},
+info:function(){return REMOTE?((on?'tersambung ke Firebase':'menyambung…')+' · ruang '+ruang):NT?((on?'tersambung (relay ntfy)':'menyambung…')+' · ruang '+ruang):'mode lokal · ruang '+ruang},
 pantau:function(f){ls.push(f)},
-bukaSesi:function(s){var o=baca().sesi;if(o&&o.kode===s.kode&&o.iso===s.iso&&o.jam===s.jam)return;var m={t:'sesi',kode:s.kode,iso:s.iso,jam:s.jam};gabung(m);kirim(m)},
-kirim:function(kode,iso,nim,nama,jam){var d=baca(),k=kode+'|'+iso;if(d.hadir[k]&&d.hadir[k][nim])return;var m={t:'hadir',kode:kode,iso:iso,nim:nim,nama:nama,jam:jam};gabung(m);kirim(m)}
+sudahMasuk:function(){return !REMOTE||!!AU.ref},
+pulihkan:function(){if(!REMOTE)return Promise.resolve(true);if(!AU.ref)return Promise.resolve(false);
+return token().then(function(){mulai();var s=baca().sesi;if(s)ikutiHadir(s);return true}).catch(function(){return false})},
+masuk:function(email,pw){return idp('signInWithPassword',{email:email,password:pw,returnSecureToken:true}).then(function(j){simpan(j);AU.email=j.email||email;mulai();var s=baca().sesi;if(s)ikutiHadir(s);return true})},
+keluar:function(){try{localStorage.removeItem(KA)}catch(e){}location.reload()},
+bukaSesi:function(s){var o=baca().sesi;if(o&&o.kode===s.kode&&o.iso===s.iso&&o.jam===s.jam)return;
+gabung({t:'sesi',kode:s.kode,iso:s.iso,jam:s.jam});if(REMOTE||NT)antre({t:'sesi',kode:s.kode,iso:s.iso,jam:s.jam,buka:epoch(s.iso,s.jam)})},
+kirim:function(kode,iso,nim,nama,jam){var d=baca(),k=kode+'|'+iso;if(d.hadir[k]&&d.hadir[k][nim])return;
+gabung({t:'hadir',kode:kode,iso:iso,nim:nim,nama:nama,jam:jam});if(REMOTE||NT)antre({t:'hadir',kode:kode,iso:iso,nim:String(nim),nama:nama,jam:jam})},
+cek:function(kode,iso,nim){if(!REMOTE)return Promise.resolve(null);return api('GET',BASE+'hadir/'+kode+'_'+iso+'/'+nim).then(function(r){return r&&r.jam?{jam:r.jam}:null}).catch(function(){return null})}
 }})();
 </script>
 <script type="text/plain" id="tpl-mobile-js">
@@ -648,7 +698,7 @@ function hdClose(){document.getElementById('hdsheet').style.display='none'}
 (function(){document.getElementById('hdfab').onclick=hdOpen;document.getElementById('hdx').onclick=hdClose;var sh=document.getElementById('hdsheet');sh.onclick=function(e){if(e.target===sh)hdClose()};document.addEventListener('keydown',function(e){if(e.key==='Escape')hdClose()})})();
 document.getElementById('kartu').onclick=function(){toast('Simulasi: kartu ujian belum tersedia.')};
 function hidrat(d){var k,p,c=null;for(k in d.hadir){p=k.split('|');JD.forEach(function(dd){dd[1].forEach(function(q){if(q[6]===p[0])c=q})});if(c&&d.hadir[k][KTM.nim])HDR[p[1]+c[0]]=d.hadir[k][KTM.nim].jam}}
-function setSesi(d){var s=d.sesi,c=null;if(!s)return;JD.forEach(function(dd){dd[1].forEach(function(q){if(q[6]===s.kode)c=q})});if(!c||s.iso!==sesX().iso)return;SES={mk:c[2],jam:s.jam,qr:'SIMITNU-ABSEN|'+s.kode+'|'+s.iso+'|'+s.jam};if(location.hash==='#scan')try{sesInfo()}catch(e){}}
+function setSesi(d){var s=d.sesi,c=null;if(!s)return;JD.forEach(function(dd){dd[1].forEach(function(q){if(q[6]===s.kode)c=q})});if(!c||s.iso!==sesX().iso)return;SES={mk:c[2],jam:s.jam,qr:'SIMITNU-ABSEN|'+s.kode+'|'+s.iso+'|'+s.jam};if(location.hash==='#scan')try{sesInfo()}catch(e){}var ck=s.kode+s.iso;if(setSesi.ck!==ck){setSesi.ck=ck;SYNC.cek(s.kode,s.iso,KTM.nim).then(function(r){if(r&&r.jam){HDR[s.iso+c[0]]=r.jam;try{jhi()}catch(e){}}})}}
 function sinkron(d){hidrat(d);setSesi(d);try{jhi()}catch(e){}}
 SYNC.pantau(sinkron);sinkron(SYNC.baca());
 window.addEventListener('hashchange',route);route();
@@ -662,7 +712,11 @@ main{width:100%;max-width:460px;text-align:center}h1{font-size:20px;margin:0 0 4
 select,button{width:100%;min-height:48px;margin-top:12px;border-radius:12px;font:inherit;font-size:15px}select{border:1px solid var(--line);background:var(--bg);color:var(--tx);padding:0 12px}
 button{border:0;background:var(--g);color:#fff;font-weight:700;cursor:pointer}@media(prefers-color-scheme:dark){button{color:#06201C}#notif{color:#06201C!important}}@keyframes baru{from{background:var(--g);color:#fff}to{background:transparent}}.baru{animation:baru 3s ease-out;border-radius:8px}
 #box{margin-top:20px;padding:20px;border:1px solid var(--line);border-radius:16px}#timer{font-size:34px;font-weight:800;color:var(--g);font-variant-numeric:tabular-nums}
-.chip{display:inline-block;padding:4px 12px;border-radius:99px;background:#FFE9A8;color:#3D2A00;font-size:12px;font-weight:700}</style></head><body><main>
+.chip{display:inline-block;padding:4px 12px;border-radius:99px;background:#FFE9A8;color:#3D2A00;font-size:12px;font-weight:700}input{width:100%;min-height:48px;margin-top:12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--tx);padding:0 12px;font:inherit;font-size:15px}</style></head><body>
+<section id="login" style="display:none;max-width:460px;margin:0 auto;text-align:center"><h1>Masuk Dosen</h1><p>Masuk dengan akun dosen untuk membuka sesi absen dan melihat daftar hadir.</p>
+<input id="lgemail" type="email" placeholder="Email dosen" autocomplete="username"><input id="lgpw" type="password" placeholder="Kata sandi" autocomplete="current-password">
+<button id="lgbtn" type="button">Masuk</button><p id="lgerr" style="color:#B42318;font-weight:600" role="alert"></p></section>
+<main id="app" style="display:none">
 <span class="chip">Contoh untuk uji coba</span><h1>Layar Dosen: Kode QR Absen</h1><p>Tampilkan layar ini di laptop atau HP lain, lalu scan dengan menu Scan Absen di SIMITNU Mobile.</p>
 <label style="display:block;margin-top:14px;font-size:13px;color:var(--mu);text-align:left">Mata kuliah<select id="mk"></select></label>
 <button id="mulai" type="button">Mulai Kelas Sekarang (uji coba)</button>
@@ -714,7 +768,7 @@ function buka(kode,jam,note){var t=wib();S={kode:kode,jam:jam,iso:t.toISOString(
 function tampil(){var b=document.getElementById('box');if(!S)return;var sisa=Math.floor((S.mulai+900000-Date.now())/1000),nm='';JD.forEach(function(d){d[1].forEach(function(m){if(m[6]===S.kode)nm=m[2]})});
 if(sisa<=0){b.innerHTML='<p style="font-weight:700;font-size:16px">Absen ditutup</p><p>'+nm+': batas 15 menit sudah lewat.</p>';return}
 b.innerHTML='<p><b>'+nm+'</b></p><p>'+S.note+'</p><div style="display:flex;justify-content:center;margin:12px 0">'+qrSvg(S.qr,280)+'</div><div id="timer">'+p2(Math.floor(sisa/60))+':'+p2(sisa%60)+'</div><p>Sisa waktu absen (15 menit sejak dibuka pukul '+S.jam.slice(0,5)+' WIB)</p>'}
-function auto(){if(S)return;var t=wib(),H=['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'],now=t.getUTCHours()*60+t.getUTCMinutes();
+function auto(){if(S)return;if(lanjut())return;var t=wib(),H=['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'],now=t.getUTCHours()*60+t.getUTCMinutes();
 JD.forEach(function(d){if(d[0]!==H[t.getUTCDay()])return;d[1].forEach(function(m){var a=m[0].split('.'),st=a[0]*60+ +a[1];if(!S&&now>=st&&now<st+15){sel.value=m[6];buka(m[6],m[0]+'.00','Kelas sudah dimulai pukul '+m[0]+', kode QR muncul otomatis.')}})})}
 document.getElementById('mulai').onclick=function(){buka(sel.value,jamStr(wib()),'Dibuka manual untuk uji coba.')};
 
@@ -730,16 +784,31 @@ var o='<p style="margin:0;display:flex;justify-content:space-between;color:var(-
 if(!ar.length)o+='<p>Belum ada yang scan.</p>';
 ar.forEach(function(a,i){o+='<div'+(baru[a.nim]?' class="baru"':'')+' style="display:flex;justify-content:space-between;gap:8px;border-top:1px solid var(--line);margin-top:8px;padding-top:8px;font-size:14px"><span>'+(i+1)+'. '+esc(a.nama)+' <span style="color:var(--mu)">('+esc(a.nim)+')</span></span><span style="font-variant-numeric:tabular-nums;color:var(--g);font-weight:700">'+esc(a.jam.slice(0,8).replace(/\./g,':'))+'</span></div>'});
 o+='<p style="font-size:12px;margin-top:10px"><span style="color:'+(SYNC.status()?'var(--g)':'var(--mu)')+'">●</span> Sinkron: '+md+'</p>';e.innerHTML=o}
-SYNC.pantau(rekap);rekap(SYNC.baca());(function(){var u=location.origin+location.pathname+(SYNC.ruang()==='itsnu-absen-uji'?'':'?ruang='+SYNC.ruang()),p=document.createElement('p');p.style.cssText='font-size:12px;word-break:break-all';p.innerHTML='Tautan mahasiswa: <b>'+esc(u)+'</b>';document.querySelector('main').appendChild(p)})();
+SYNC.pantau(rekap);rekap(SYNC.baca());
+(function(){var u=location.origin+location.pathname+(SYNC.ruang()==='utama'?'':'?ruang='+SYNC.ruang()),p=document.createElement('p');p.style.cssText='font-size:12px;word-break:break-all';p.innerHTML='Tautan mahasiswa: <b>'+esc(u)+'</b>'+(SYNC.remote()?' · <a href="#" id="keluar" style="color:var(--g)">Keluar</a>':'');document.getElementById('app').appendChild(p);
+var kl=document.getElementById('keluar');if(kl)kl.onclick=function(ev){ev.preventDefault();SYNC.keluar()}})();
+(function(){var lg=document.getElementById('login'),ap=document.getElementById('app');
+function app(){lg.style.display='none';ap.style.display='block'}
+function login(){lg.style.display='block';ap.style.display='none'}
+if(!SYNC.remote())app();else if(SYNC.sudahMasuk())SYNC.pulihkan().then(function(ok){ok?app():login()});else login();
+var b=document.getElementById('lgbtn');
+function kirimLogin(){var e=document.getElementById('lgemail').value.trim(),p=document.getElementById('lgpw').value,m=document.getElementById('lgerr');m.textContent='';if(!e||!p){m.textContent='Isi email dan kata sandi.';return}
+b.disabled=true;SYNC.masuk(e,p).then(function(){b.disabled=false;document.getElementById('lgpw').value='';app()}).catch(function(x){b.disabled=false;m.textContent=/INVALID|EMAIL_NOT_FOUND|PASSWORD/.test(x.message)?'Email atau kata sandi salah.':'Gagal masuk: '+x.message})}
+b.onclick=kirimLogin;document.getElementById('lgpw').onkeydown=function(ev){if(ev.key==='Enter')kirimLogin()}})();
+function lanjut(){var ss=SYNC.baca().sesi,tt=wib();if(!ss||ss.iso!==tt.toISOString().slice(0,10))return false;var a=ss.jam.split('.'),ns=tt.getUTCHours()*3600+tt.getUTCMinutes()*60+tt.getUTCSeconds()-(a[0]*3600+a[1]*60+ +a[2]);
+if(ns>=0&&ns<900){sel.value=ss.kode;buka(ss.kode,ss.jam,'Sesi dilanjutkan.');return true}return false}
+
 auto();setInterval(function(){tampil();auto()},1000);
 </script>
 <script>
 (function(){
 function T(i){return document.getElementById(i).textContent}
 function jalan(js){var s=document.createElement('script');s.textContent=js;document.body.appendChild(s)}
+var c;try{c=JSON.stringify(JSON.parse(T('cfg')))}catch(e){c='{}'}
+var pre='var SIMITNU_CONFIG='+c+';\n'+T('tpl-sync')+'\n';
 var q=new URLSearchParams(location.search);
-if(q.has('dosen')||q.get('mode')==='dosen'){var h=T('tpl-dosen-html'),j=T('tpl-sync')+'\n'+T('tpl-dosen-js');document.open();document.write(h);document.close();jalan(j)}
-else jalan(T('tpl-sync')+'\n'+T('tpl-mobile-js'));
+if(q.has('dosen')||q.get('mode')==='dosen'){var h=T('tpl-dosen-html'),j=pre+T('tpl-dosen-js');document.open();document.write(h);document.close();jalan(j)}
+else jalan(pre+T('tpl-mobile-js'));
 })();
 </script>
 
